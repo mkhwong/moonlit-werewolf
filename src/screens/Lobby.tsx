@@ -183,6 +183,8 @@ function SetupSheet({ room, you, counts, onClose }: any) {
             <Seg label="女巫自救" value={S.witchSelfSave} onChange={v => setS({ witchSelfSave: v })} options={[['firstNight', '僅首夜'], ['never', '不可'], ['always', '全程可']]} /></div>
           <div className="rule"><span>夜晚死亡遺言</span>
             <Seg label="夜晚死亡遺言" value={S.lastWordsNight} onChange={v => setS({ lastWordsNight: v })} options={[['first', '僅首夜'], ['all', '每晚'], ['none', '無']]} /></div>
+          <div className="rule"><span>被帶走者遺言<small>預設被狼王帶走嘅玩家冇遺言（被獵人帶走照有）</small></span>
+            <Seg label="被帶走者遺言" value={S.shotLastWords || 'noWolf'} onChange={v => setS({ shotLastWords: v })} options={[['noWolf', '狼王帶走無'], ['all', '有'], ['none', '一律無']]} /></div>
           <div className="rule"><span>開局隨機座位<small>開始時打亂所有人的座位</small></span>
             <Seg label="開局隨機座位" value={S.randomSeats} onChange={v => setS({ randomSeats: v })} options={[[false, '關'], [true, '開']]} /></div>
           <div className="rule"><span>面殺主持<small>大家面對面玩：撳牌先睇身分、全員確認先開局；發言時全螢幕計時，時間到提示下一位（不會自動切換）；不設語音及文字訊息</small></span>

@@ -1,7 +1,14 @@
 // 更新日誌 — shown from the corner link on the home page. Newest first; keep each line short.
-export const VERSION = 'v2.15';
+export const VERSION = 'v2.16';
 
 export const PATCH_NOTES: { v: string; date: string; items: string[] }[] = [
+  {
+    v: 'v2.16', date: '2026-11-30',
+    items: [
+      '被狼王帶走嘅玩家預設冇遺言（被獵人帶走照有）；房間規則「被帶走者遺言」可以改做「有」或者「一律無」',
+      '筆記標籤改為虛線框加 ✎，清楚分辨係自己嘅筆記，唔會誤會成真實身分',
+    ],
+  },
   {
     v: 'v2.15', date: '2026-11-25',
     items: [

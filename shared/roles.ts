@@ -310,6 +310,7 @@ export const DEFAULT_SETTINGS = {
   witchSelfSave: 'firstNight', // firstNight | never | always
   sameGuardSaveDies: true,   // 同守同救 → 死亡
   lastWordsNight: 'first',   // first | all | none  (夜晚死亡是否有遺言)
+  shotLastWords: 'noWolf',   // 被帶走者遺言: noWolf = 被狼王等狼人帶走冇遺言 | all = 有 | none = 一律冇
   randomSeats: false,
   botLevel: 'normal',       // 電腦玩家水平: easy 新手 | normal 普通 | hard 高手
   allowExtend: true,

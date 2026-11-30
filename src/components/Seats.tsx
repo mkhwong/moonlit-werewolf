@@ -47,7 +47,7 @@ export default function Seats({ side, players, me, game, targets, selected, onSe
         const marks = (claimView?.marks?.[p.id] || []).slice(-2);
         const mateRole = (p.mate ? `，狼隊友（${ROLES[p.role]?.name}）` : '') + (p.lover ? '，情侶' : '');
         const claimText = `${claimedRole ? `，自稱${ROLES[claimedRole]?.name}` : ''}${marks.map(m => `，被${m.by}號宣告${MARK_NAME[m.value]}`).join('')}`;
-        const label = `${p.seat}號 ${p.name}${mateRole}${claimText}${wolfPicks && wolfPicks[p.id] ? `，狼隊目標（${wolfPicks[p.id].join('、')}號選擇）` : ''}${p.alive ? '' : '，已出局'}${p.sheriff ? '，警長' : ''}${tag ? `，筆記：${tag.label}` : ''}`;
+        const label = `${p.seat}號 ${p.name}${mateRole}${claimText}${wolfPicks && wolfPicks[p.id] ? `，狼隊目標（${wolfPicks[p.id].join('、')}號選擇）` : ''}${p.alive ? '' : '，已出局'}${p.sheriff ? '，警長' : ''}${tag ? `，你的筆記：${tag.label}` : ''}`;
         return (
           <button key={p.id} type="button" role="listitem" data-pid={p.id} className={cls} onClick={() => onSeat(p.id)} aria-label={label} aria-pressed={isSel}>
             <span className="seat-medal">
@@ -80,7 +80,7 @@ export default function Seats({ side, players, me, game, targets, selected, onSe
             </span>
             <span className="seat-name">{p.id === me?.id ? '我' : p.name}</span>
             {signed.has(p.id) ? <span className={`seat-chip ${withdrawn.has(p.id) ? 'chip-out' : 'chip-run'}`}>{withdrawn.has(p.id) ? '退水' : '競選'}</span> : null}
-            {tag ? <span className="seat-tag" style={{ '--t': tag.color }}>{tag.label}</span> : null}
+            {tag ? <span className="seat-tag" style={{ '--t': tag.color }} title="你自己嘅筆記（只有你見到）"><i aria-hidden>✎</i>{tag.label}</span> : null}
             {roleShown || p.revealed === 'wolfTeam' || p.idiotRevealed ? (
               <span className="seat-meta">
                 {roleShown && !p.mate ? <b style={{ color: ROLES[roleShown]?.color }}>{ROLES[roleShown]?.name}</b> : null}

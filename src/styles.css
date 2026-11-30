@@ -311,7 +311,9 @@ p { margin: 0; line-height: 1.6; }
 .seat-chip { position: absolute; top: -3px; left: 50%; transform: translateX(-50%); z-index: 2; font-size: 10px; font-weight: 900; padding: 0 5px; border-radius: 2px; white-space: nowrap; }
 .chip-run { background: var(--gold); color: #1f1405; }
 .chip-out { background: #4a4452; color: #ccc; }
-.seat-tag { position: absolute; top: 38px; left: 50%; transform: translateX(-50%); z-index: 2; font-size: 10px; font-weight: 900; padding: 0 5px; border-radius: 2px; white-space: nowrap; background: var(--t); color: #120a16; box-shadow: 0 0 0 1.5px #120c18; }
+/* 筆記 tag: the player's own guess — dashed outline + ✎ so it never looks like a real identity */
+.seat-tag { position: absolute; top: 38px; left: 50%; transform: translateX(-50%); z-index: 2; display: inline-flex; align-items: center; gap: 2px; font-size: 10px; font-weight: 900; padding: 0 4px; border-radius: 3px; white-space: nowrap; background: rgba(14, 9, 20, .88); color: var(--t); border: 1px dashed var(--t); box-shadow: 0 0 0 1px #120c18; }
+.seat-tag i { font-style: normal; font-size: 9px; opacity: .85; }
 .seats-compact .seat-tag { top: 30px; }
 .seat-picks { position: absolute; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 1px; }
 .seats-left .seat-picks { right: -12px; }

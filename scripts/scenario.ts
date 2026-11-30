@@ -607,5 +607,36 @@ for (const variant of ['agree', 'decline', 'witch']) {
 }
 console.log('S ok: 局勢已定 early end (agree / 繼續 / not offered while a witch still has potions)');
 
+// T: 被帶走者遺言 — by default someone taken by the 狼王 gets no last words; taken by a hunter they do;
+//    the room rule can give last words to both, or to neither.
+{
+  const run = async (shooterRole, rule?) => {
+    let shot = false, words = false;
+    await scripted(
+      ['werewolf', 'werewolf', shooterRole === 'wolfKing' ? 'wolfKing' : 'werewolf', 'seer', 'witch', shooterRole === 'hunter' ? 'hunter' : 'villager', 'villager', 'villager', 'villager', 'villager'],
+      rule ? { shotLastWords: rule } : {},
+      (g, step, act) => {
+        if (step === 'wolf') wolvesSkip(act, [1, 2, 3]);
+        if (step === 'witch') act(5, { type: 'skip' });
+        if (step === 'seer') act(4, { type: 'pick', target: id(8) });
+      },
+      (g, ph) => {
+        const shooter = shooterRole === 'wolfKing' ? id(3) : id(6);
+        if (ph.type === 'skill' && ph.data.pid === shooter) once(ph, 'shoot', () => g.handle(shooter, { type: 'pick', target: id(7) }));
+        if (ph.type === 'shotFx') shot = true;
+        if (ph.type === 'speech' && ph.data.kind === 'lastWords' && ph.data.pid === id(7)) words = true;
+        return shot && (ph.type === 'night' || words || g.finished);
+      },
+      (g, act) => g.alive().forEach(p => act(p.seat, { type: 'vote', target: shooterRole === 'wolfKing' ? id(3) : id(6) })));
+    assert.ok(shot, `${shooterRole} fired`);
+    return words;
+  };
+  assert.equal(await run('wolfKing'), false, '狼王帶走: no last words by default');
+  assert.equal(await run('hunter'), true, '獵人帶走: last words by default');
+  assert.equal(await run('wolfKing', 'all'), true, 'rule 有: last words after 狼王 too');
+  assert.equal(await run('hunter', 'none'), false, 'rule 一律無: no last words after a hunter either');
+  console.log('T ok: 被帶走者遺言 — 狼王帶走無 by default, hunter keeps them, rule 有／一律無 respected');
+}
+
 console.log('all scenarios passed');
 process.exit(0);

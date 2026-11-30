@@ -753,7 +753,10 @@ export class Game { [key: string]: any;
         this.log(`${p.seat}號 帶走了 ${this.seat(t)}號`, 'shot', { shot: { from: p.id, to: t } });
         this.secret(`${p.seat}號 ${ROLES[p.role].name} 開槍帶走 ${this.seat(t)}號`);
         await this.cinematic('shotFx', { shooter: p.id, target: t }, CINE.shot);
-        await this.killAndResolve([{ pid: t, cause: 'shot' }], { lastWords: true });
+        // 被帶走者遺言: by default someone taken by a wolf (狼王, or 機械狼 with a copied gun) has no last words.
+        const rule = this.settings.shotLastWords || 'noWolf';
+        const wolfShot = this.teamOfP(p) === 'wolf';
+        await this.killAndResolve([{ pid: t, cause: 'shot' }], { lastWords: rule === 'all' || (rule === 'noWolf' && !wolfShot) });
       }
     }
     if (this.sheriffId === p.id) await this.badgeTransfer(p, d.cause);
