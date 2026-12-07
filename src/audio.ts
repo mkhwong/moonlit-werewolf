@@ -211,6 +211,21 @@ function speakDevice(text: string) {
   } catch { /* ignore */ }
 }
 
+/** AI 玩家: read one of its lines aloud (queued after any line still being read, on the 玩家語音 channel). */
+export function speakAi(text: string, seat = 0) {
+  if (typeof speechSynthesis === 'undefined' || !chan.player) return;
+  if (!voicesReady) pickVoice();
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'zh-HK';
+    if (voice) u.voice = voice;
+    u.rate = 1.05;
+    u.pitch = 0.8 + (seat % 5) * 0.1;   // a slightly different voice for each seat
+    u.volume = chan.vol.player;
+    speechSynthesis.speak(u);
+  } catch { /* ignore */ }
+}
+
 // ───────────────────────── recorded 粵語 clips (public/voice) ─────────────────────────
 const clipCache = new Map<string, Promise<AudioBuffer | null>>();
 let voiceOut: GainNode | null = null;

@@ -1,7 +1,14 @@
 // 更新日誌 — shown from the corner link on the home page. Newest first; keep each line short.
-export const VERSION = 'v2.16';
+export const VERSION = 'v2.17';
 
 export const PATCH_NOTES: { v: string; date: string; items: string[] }[] = [
+  {
+    v: 'v2.17', date: '2026-12-07',
+    items: [
+      'AI 玩家（只限營運者喺測試模式開）：電腦玩家改由 AI 用廣東話發言、分析同投票，會讀晒場上嘅文字發言',
+      '有 AI 玩家嘅局，輪到你發言時瀏覽器會將你講嘅嘢轉成文字俾 AI 聽（唔會錄音）；AI 發言會用語音讀出',
+    ],
+  },
   {
     v: 'v2.16', date: '2026-11-30',
     items: [

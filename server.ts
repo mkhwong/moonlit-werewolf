@@ -9,10 +9,11 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Game, shuffle } from './server/game';
-import { botThink, botName } from './server/bots';
+import { botThink, botName, renameBot } from './server/bots';
 import { AccountStore, outcomes, OWNER_SCOPES } from './server/accounts';
 import { getUsage, isOwnerEmail } from './server/usage';
 import { Gate } from './server/gate';
+import { aiAvailable, aiUsage } from './server/ai';
 import { hostAllowed, OFFICIAL_URL, UNOFFICIAL_TITLE, UNOFFICIAL_TEXT } from './shared/official';
 import {
   ROLES, ROLE_ORDER, DEFAULT_SETTINGS, TIMER_FIELDS, MAX_PLAYERS, MIN_PLAYERS, packById, countRoles, PACKS, sizeDefaults, seatCount,
@@ -99,6 +100,12 @@ app.get('/privacy', (_req, res) => res.send(legal('私隱政策',
       '不會用作廣告、推廣或寄發電郵。',
     ]],
     ['其他玩家看到甚麼', ['暱稱、個人簡介、頭像及勝負戰績。', '其他玩家看不到你的電郵地址或 Google 帳戶編號。']],
+    ['AI 玩家（只限營運者開設的測試局）', [
+      '房間開咗 AI 玩家時，遊戲畫面會顯示「AI 玩家參與中」。',
+      '只有輪到你發言嗰段時間，你講嘅嘢會由你部機的瀏覽器轉成文字（部分瀏覽器會用其語音辨識服務），文字只會交俾 AI 玩家參考；遊戲唔會錄音。',
+      'AI 玩家的發言由 Anthropic 的 Claude 服務生成：遊戲會將該局的公開紀錄、發言文字及 AI 自己身分可知的資訊傳送過去，不會傳送你的電郵或帳戶資料。',
+      '呢啲文字只保存喺該局遊戲期間，遊戲結束後唔會保存。',
+    ]],
     ['資料存放', [
       '帳戶資料及上載的頭像，存放於遊戲營運者 Google Drive 的專用資料夾（一個試算表及圖片檔）。',
       '遊戲伺服器只能存取它自己建立的檔案，不能讀取 Drive 內其他資料。',
@@ -269,7 +276,7 @@ class Room { [key: string]: any;
 
   addBot() {
     const taken = new Set<string>(this.players.map(p => p.name).filter(Boolean));
-    const p = { id: newId(), token: null, name: botName(taken), seat: this.freeSeat(), online: true, socketId: null, bot: true };
+    const p = { id: newId(), token: null, name: botName(taken, !!this.config.ai), seat: this.freeSeat(), online: true, socketId: null, bot: true };
     this.players.push(p);
     return p;
   }
@@ -327,6 +334,8 @@ class Room { [key: string]: any;
       settings: { ...structuredClone(this.config.settings), ...(this.config.mode === 'preset' && packById(this.config.packId)?.winMode ? { winMode: packById(this.config.packId).winMode } : {}) },
       notify: () => this.broadcast(),
     });
+    // AI 玩家 (owner only, 測試模式): every computer player at the table speaks and votes with Claude.
+    if (this.config.ai && this.config.testMode && aiAvailable()) this.game.aiPlayers = new Set(this.players.filter(p => p.bot).map(p => p.id));
     // With computer players at the table, deal so the real players split evenly between
     // good and wolf (couples of humans face each other; bots fill whatever wolf seats remain).
     balanceHumanTeams(this.game);
@@ -473,6 +482,7 @@ class Room { [key: string]: any;
         players: [...this.players].sort((a, b) => (a.seat ?? 99) - (b.seat ?? 99))
           .map(x => ({ id: x.id, name: x.name, seat: x.seat, online: x.online, bot: !!x.bot, pref: x.pref || null, ready: !!x.ready || !!x.bot, acct: AccountStore.publicView(accounts.get(x.accountId)) })),
         config: this.config,
+        aiReady: aiAvailable(),   // ANTHROPIC_API_KEY set on the server
         startProblem: this.status === 'lobby' ? this.startProblem() : null,
       },
       you: { id: p.id, name: p.name, seat: p.seat, isHost: p.id === this.hostId, pref: p.pref || null, ready: !!p.ready, account: AccountStore.selfView(accounts.get(p.accountId)) },
@@ -603,6 +613,7 @@ function sanitizeConfig(room, patch) {
     if (!c.testMode) {
       room.players = room.players.filter(p => !p.bot);
       for (const p of room.players) p.pref = null;
+      c.ai = false;
     }
   }
   const s = patch.settings;
@@ -733,7 +744,7 @@ io.on('connection', socket => {
   socket.on('admin:usage', async (p, cb) => {
     const a = accounts.get(socket.data.accountId);
     if (!a || !isOwnerEmail(a.email)) return ack(cb)({ ok: false, error: '無權限' });
-    ack(cb)(await getUsage({ force: !!p?.force }));
+    ack(cb)({ ...(await getUsage({ force: !!p?.force })), ai: aiUsage() });
   });
   socket.on('auth:logout', (_p, cb) => {
     socket.data.accountId = null;
@@ -886,6 +897,20 @@ io.on('connection', socket => {
     for (let i = 0; i < n; i++) c.room.addBot();
     c.room.broadcast();
     ack(cb)({ ok: true, added: n });
+  });
+
+  // AI 玩家: only the owner (OWNER_EMAILS) can switch it on, and only with ANTHROPIC_API_KEY set.
+  socket.on('setAi', (p, cb) => {
+    const c = ctx(socket);
+    if (!c || c.room.hostId !== c.player.id || c.room.status !== 'lobby') return ack(cb)({ ok: false });
+    const on = !!p?.on;
+    if (on && !isOwnerSocket(socket)) return ack(cb)({ ok: false, error: '只有遊戲擁有者可以開 AI 玩家' });
+    if (on && !aiAvailable()) return ack(cb)({ ok: false, error: '伺服器未設定 ANTHROPIC_API_KEY' });
+    if (on && !c.room.config.testMode) return ack(cb)({ ok: false, error: '請先開測試模式' });
+    c.room.config.ai = on;
+    for (const b of c.room.players) if (b.bot) b.name = renameBot(b.name, on);
+    c.room.broadcast();
+    ack(cb)({ ok: true });
   });
 
   socket.on('removeBots', (_p, cb) => {

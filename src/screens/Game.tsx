@@ -8,6 +8,7 @@ import Emblem, { Avatar } from '../components/Emblem';
 import { GuidePopup, RoleSheet, LogSheet, NotesSheet, HostSheet, RoleCardFace, matesText, LogList } from '../components/Sheets';
 import NightMap from '../components/NightMap';
 import PastGamesSheet, { LastGameSheet } from '../components/PastGames';
+import { useAiVoices, useAiListen } from '../aiPlayers';
 import { act, call, call as emit, useNow, now } from '../socket';
 import { useNotes } from '../notes';
 import { useAudioCues } from '../cues';
@@ -356,6 +357,8 @@ export default function Game({ state }: any) {
   useEffect(() => { if (throwItem && (throwBlocked(game) || cine)) setThrowItem(null); }, [game.time, game.me?.alive, cine]);
 
   const P = useMemo(() => Object.fromEntries(game.players.map(p => [p.id, p])), [game.players]);
+  useAiVoices(game, P);
+  const aiListen = useAiListen(game, you?.id);
   const online = useMemo(() => Object.fromEntries(room.players.map(p => [p.id, p.online])), [room.players]);
   const me = game.me;
   useAudioCues(game, P);
@@ -499,7 +502,7 @@ export default function Game({ state }: any) {
               </div>
             ) : null}
           </div>
-          <JudgeFeed game={game} P={P} line={call} onVote={setVoteRec} prev={prevGame} onPrev={() => setPrevOpen(true)} />
+          <JudgeFeed game={game} P={P} line={call} onVote={setVoteRec} prev={prevGame} onPrev={() => setPrevOpen(true)} aiListen={aiListen} />
           <div className="seat-col">
             <Seats side="right" players={right} {...seatProps} />
             {/* « under the right column: reopen the minimised speech panel */}

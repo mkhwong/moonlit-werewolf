@@ -5,6 +5,7 @@ import { call } from '../socket';
 import { PttDock, VoiceCtx } from '../components/VoiceControls';
 import { Sheet, GuidePopup } from '../components/Sheets';
 import PastGamesSheet from '../components/PastGames';
+import { useAccount } from '../account';
 import { PlayerRecord, AccountSheet } from '../components/AccountPanel';
 import { ThrowLayer, ThrowFlyout, ItemArt, throwAt } from '../components/Throw';
 import { sfx } from '../audio';
@@ -105,7 +106,9 @@ function LobbySeats({ side, chairs, you, hostId, compact, talking, onSeat }: any
 }
 
 /** 人數角色: player count, then 預設配置 / 自訂 / 規則. */
-function SetupSheet({ room, you, counts, onClose }: any) {
+function SetupSheet({ room, you, counts, onClose, notify }: any) {
+  const { account } = useAccount();
+  const owner = !!account?.owner;
   const cfg = room.config;
   const S = cfg.settings;
   const N = room.seatCount;
@@ -196,6 +199,11 @@ function SetupSheet({ room, you, counts, onClose }: any) {
           {cfg.testMode ? (
             <div className="rule"><span>電腦玩家水平<small>高手會推理、跳身分、報查殺金水，甚至悍跳與自爆</small></span>
               <Seg label="電腦玩家水平" value={S.botLevel || 'normal'} onChange={v => setS({ botLevel: v })} options={[['easy', '新手'], ['normal', '普通'], ['hard', '高手']]} /></div>
+          ) : null}
+          {cfg.testMode && (owner || cfg.ai) ? (
+            <div className="rule"><span>AI 玩家<small>{cfg.ai ? '電腦玩家由 Claude 用廣東話發言、聽大家講嘢同投票（夜晚行動照舊）' : !room.aiReady ? '伺服器未設定 ANTHROPIC_API_KEY' : '電腦玩家會用 Claude 發言、聽大家講嘢同投票；只有你可以開'}</small></span>
+              {owner ? <Seg label="AI 玩家" value={!!cfg.ai} onChange={async v => { const r = await call('setAi', { on: v }); if (!r?.ok && r?.error) notify?.(r.error); }} options={[[false, '關'], [true, '開']]} />
+                : <span className="ai-on">開</span>}</div>
           ) : null}
           {cfg.testMode ? (
             <div className="row testmode-row">
@@ -473,7 +481,7 @@ export default function Lobby({ state, onLeave, notify }: any) {
         </section>
       ) : null}
 
-      {sheet === 'setup' && host ? <SetupSheet room={room} you={you} counts={counts} onClose={() => setSheet(null)} /> : null}
+      {sheet === 'setup' && host ? <SetupSheet room={room} you={you} counts={counts} notify={notify} onClose={() => setSheet(null)} /> : null}
       {sheet === 'timer' && host ? <TimerSheet room={room} onClose={() => setSheet(null)} /> : null}
       {sheet === 'account' ? <AccountSheet onClose={() => setSheet(null)} notify={notify} /> : null}
       {sheet === 'past' ? <PastGamesSheet list={state.pastGames} onClose={() => setSheet(null)} /> : null}

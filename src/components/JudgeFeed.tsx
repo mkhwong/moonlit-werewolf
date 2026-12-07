@@ -3,7 +3,7 @@ import { act } from '../socket';
 
 // Centre of the table: the judge's current call, and a running log of
 // announcements and typed speeches.
-export default function JudgeFeed({ game, P, line, sub, onVote, prev, onPrev }: any) {
+export default function JudgeFeed({ game, P, line, sub, onVote, prev, onPrev, aiListen }: any) {
   const ref = useRef(null);
   const pr = game.phase?.prompt;
   // 狼隊頻道: during the wolf step the pack can flip the chat box to a wolves-only channel.
@@ -42,6 +42,11 @@ export default function JudgeFeed({ game, P, line, sub, onVote, prev, onPrev }: 
             <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden><path d="M12 7v5l3 2M3.5 12a8.5 8.5 0 1 0 2.5-6M3 4v4h4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
             上一局
           </button>
+        ) : null}
+        {game.aiListen ? (
+          <span className={`judge-ai ${aiListen === 'on' ? 'is-on' : ''}`} title="呢局有 AI 玩家：輪到你發言時，你講嘅嘢會喺你部機轉成文字俾 AI 聽，唔會錄音">
+            {aiListen === 'on' ? '● AI 聆聽緊你發言' : aiListen === 'unsupported' ? 'AI 玩家・你嘅瀏覽器唔支援語音轉文字，請用打字' : aiListen === 'denied' ? 'AI 玩家・語音轉文字被封鎖' : 'AI 玩家參與中'}
+          </span>
         ) : null}
         <span className="judge-tag">法官</span>
         <p className="judge-call">{line}</p>

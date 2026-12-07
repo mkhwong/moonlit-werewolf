@@ -1559,3 +1559,9 @@ html .wwt > .wwt-hint { display: none !important; }
 .judge-prev { position: absolute; top: 6px; right: 6px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 99px; border: 1px solid rgba(201, 164, 92, .45); background: rgba(18, 12, 24, .75); color: var(--gold); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 .judge-prev:hover, .judge-prev:focus-visible { background: rgba(201, 164, 92, .18); }
 .pg-all { justify-self: start; margin-top: 4px; }
+
+/* AI 玩家 */
+.ai-on { font-weight: 700; color: #9fd6ff; }
+.judge-ai { position: absolute; top: 6px; left: 8px; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: rgba(80, 140, 200, .16); color: #9fd6ff; border: 1px solid rgba(120, 180, 240, .35); max-width: 46%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.judge-ai.is-on { background: rgba(220, 70, 80, .18); color: #ffb3b3; border-color: rgba(240, 110, 120, .5); animation: ai-pulse 1.6s ease-in-out infinite; }
+@keyframes ai-pulse { 50% { opacity: .6; } }

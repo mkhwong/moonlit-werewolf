@@ -6,6 +6,7 @@ import {
   nightAction, voteChoice, badgeChoice, shotChoice, speechActs, wantsSheriff,
   shouldWithdraw, duelChoice, boomChoice, dirChoice, remember, getMem, levelOf, ensureWolfPlan,
 } from './brain';
+import { aiSpeech, aiVote, aiAvailable } from './ai';
 
 const NAMES = ['小月', '阿狼', '櫻子', '燈籠', '風間', '小鈴', '雪見', '阿虎', '千代', '銀狐', '紅葉', '夜鷹', '青竹', '小町', '白雲', '石川', '花火', '星野'];
 const LINES = [
@@ -17,12 +18,17 @@ const SCALE = Number(process.env.WW_TIME_SCALE || 1);
 const pick = <T>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
 const chance = (p: number) => Math.random() < p;
 
-export function botName(taken: Set<string>) {
-  for (const n of NAMES) if (!taken.has(`電腦・${n}`)) return `電腦・${n}`;
+export function botName(taken: Set<string>, ai = false) {
+  const pre = ai ? 'AI' : '電腦';
+  const bare = new Set([...taken].map(n => n.replace(/^(電腦|AI)・/, '')));
+  for (const n of NAMES) if (!bare.has(n)) return `${pre}・${n}`;
   let i = 1;
-  while (taken.has(`電腦${i}`)) i++;
-  return `電腦${i}`;
+  while (taken.has(`${pre}${i}`)) i++;
+  return `${pre}${i}`;
 }
+/** 電腦・小月 ⇄ AI・小月 when the host switches AI 玩家 on or off. */
+export const renameBot = (name: string, ai: boolean) => name.replace(/^(電腦|AI)・/, ai ? 'AI・' : '電腦・');
+const SAY_MS_PER_CHAR = 230;   // about how fast a Cantonese voice reads
 
 /** Store what this prompt privately tells the bot, so the brain can reason from it later. */
 function recordKnowledge(game: any, pid: string, pr: any) {
@@ -63,6 +69,36 @@ export function botThink(game: any, pid: string, memo: Map<string, string>, time
   };
   // Night picks double as 技能/警徽/帶人 prompts; tell them apart by the phase type.
   const pickKind = ph.type === 'skill' ? 'shot' : ph.type === 'badge' ? 'badge' : ph.type === 'wwkTake' ? 'wwk' : 'night';
+
+  // AI 玩家: Claude speaks and votes; anything it can't answer falls back to the ordinary bot below.
+  if (game.aiPlayers?.has(pid) && aiAvailable()) {
+    if (pr.kind === 'speaking' && !boomChoice(game, pid, pr) && !duelChoice(game, pid, pr)) {
+      const phId = ph.id;
+      later(async () => {
+        const lines = await aiSpeech(game, pid, ph.data?.kind);
+        if (game.terminated || game.phase?.id !== phId) return;
+        if (!lines) { speakAsBot(game, pid, pr, later, act); return; }
+        let at = 0;
+        for (const line of lines) {
+          const t = setTimeout(() => { timers.delete(t); if (game.phase?.id === phId) act({ type: 'say', text: line }); }, at * SCALE);
+          timers.add(t);
+          at += 600 + line.length * SAY_MS_PER_CHAR;
+        }
+        const end = setTimeout(() => { timers.delete(end); if (game.phase?.id === phId) act({ type: 'endSpeech' }); }, (at + 1200) * SCALE);
+        timers.add(end);
+      }, 300, 900);
+      return;
+    }
+    if (pr.kind === 'vote' && !(pr.canWithdraw && shouldWithdraw(game, pid))) {
+      const phId = ph.id;
+      later(async () => {
+        const choice = await aiVote(game, pid, pr);
+        if (game.terminated || game.phase?.id !== phId) return;
+        act({ type: 'vote', target: choice === undefined ? voteChoice(game, pid, pr) : choice });
+      }, 500, 1500);
+      return;
+    }
+  }
 
   if (!smart) return botThinkEasy(game, pid, ph, pr, { later, act, notMate, pickKind });
 
@@ -113,9 +149,7 @@ export function botThink(game: any, pid: string, memo: Map<string, string>, time
       const duel = duelChoice(game, pid, pr);
       if (duel) { later(() => act(duel), 1500, 3000); break; }
       if (pr.canWithdraw && shouldWithdraw(game, pid)) { later(() => act({ type: 'withdraw' }), 1200, 2500); break; }
-      const acts = speechActs(game, pid, pr);
-      acts.forEach((a, i) => later(() => act(a), 700 + i * 650, 1100 + i * 650));
-      later(() => act({ type: 'endSpeech' }), 4200 + acts.length * 650, 8000 + acts.length * 650);
+      speakAsBot(game, pid, pr, later, act);
       break;
     }
     case 'vote': later(() => {
@@ -125,6 +159,13 @@ export function botThink(game: any, pid: string, memo: Map<string, string>, time
     case 'dir': later(() => act(dirChoice(game, pid)), 1200, 2500); break;
     default: break;
   }
+}
+
+/** The ordinary bot's speech (also the AI player's fallback). */
+function speakAsBot(game: any, pid: string, pr: any, later: any, act: any) {
+  const acts = speechActs(game, pid, pr);
+  acts.forEach((a, i) => later(() => act(a), 700 + i * 650, 1100 + i * 650));
+  later(() => act({ type: 'endSpeech' }), 4200 + acts.length * 650, 8000 + acts.length * 650);
 }
 
 /** 新手: the original random-but-legal player. */

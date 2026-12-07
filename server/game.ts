@@ -98,6 +98,8 @@ export class Game { [key: string]: any;
     this.privateLog = {};
     this.checks = {};
     this.speechLog = [];
+    this.heardLog = [];      // AI 玩家: humans' spoken words as text, only ever given to the AI players
+    this.aiPlayers = null;   // Set of bot ids whose speeches / votes come from Claude (server/ai.ts)
     this.chat = [];          // 文字聊天: in = 場內 (alive players), out = 場外 (dead players)
     this.chatAt = {};
     this.wolfChat = [];
@@ -1130,6 +1132,18 @@ export class Game { [key: string]: any;
     if (this.speechLog.length > 400) this.speechLog.splice(0, this.speechLog.length - 400);
   }
 
+  /** AI 玩家 listening: a human's own words during their speech, from their browser's speech recognition. */
+  tryHeard(me, text) {
+    const ph = this.phase;
+    if (!this.aiPlayers?.size || me.bot || !ph || ph.done || ph.type !== 'speech' || ph.data.pid !== me.id) return;
+    const t = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+    if (!t) return;
+    const last = this.heardLog[this.heardLog.length - 1];
+    if (last && last.pid === me.id && last.ph === ph.id && last.text.length + t.length <= 600) { last.text += ' ' + t; return; }
+    this.heardLog.push({ day: this.day, pid: me.id, seat: me.seat, text: t, kind: ph.data.kind, ph: ph.id, at: Date.now() });
+    if (this.heardLog.length > 300) this.heardLog.splice(0, this.heardLog.length - 300);
+  }
+
   /** 文字聊天 at any time. Living players talk 場內; the dead talk 場外 — the living never see 場外. */
   tryChat(me, text) {
     if (this.settings.faceToFace || this.finished) return;
@@ -1231,6 +1245,7 @@ export class Game { [key: string]: any;
       case 'duel': this.tryDuel(me, a.target); return this.notify();
       case 'withdraw': this.tryWithdraw(me); return this.notify();
       case 'say': this.trySay(me, a.text); return this.notify();
+      case 'heard': this.tryHeard(me, a.text); return;
       case 'chat': this.tryChat(me, a.text); return this.notify();
       case 'claim': this.tryClaim(me, a.claim); return this.notify();
       case 'wolfPlan': this.tryWolfPlan(me, a.stance); return this.notify();
@@ -1881,6 +1896,7 @@ export class Game { [key: string]: any;
       const o: any = {
         id: p.id, seat: p.seat, name: p.name, alive: p.alive, sheriff: this.sheriffId === p.id,
         idiotRevealed: p.idiotRevealed, revealed: p.revealed, deathDay: p.deathDay,
+        ai: this.aiPlayers?.has(p.id) || undefined,
       };
       if (all) { o.role = p.role; o.deathCause = p.deathCause; o.team = this.teamOfP(p); o.third = this.loversCross && (this.isLover(p.id) || p.role === 'cupid'); }
       else if (me && p.id === me.id) o.role = p.role;
@@ -1934,6 +1950,8 @@ export class Game { [key: string]: any;
       claims: this.claims,
       checks: me ? (this.checks[me.id] || {}) : {},
       hasBots: this.players.some(p => p.bot),
+      // AI 玩家 in this game: a human's speech is turned into text (in their own browser) for the AIs.
+      aiListen: !!this.aiPlayers?.size && !this.finished && !this.settings.faceToFace,
       privateLog: me ? (this.privateLog[me.id] || []) : [],
       speechLog: this.speechLog.slice(-150),
       // The living only see 場內 chat; the dead (and spectators) see both.
