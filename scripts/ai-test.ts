@@ -19,7 +19,7 @@ const server = http.createServer((req, res) => {
     const voteOpts = user.match(/可以投：([^\n，]+)/);
     const text = voteOpts
       ? JSON.stringify({ vote: Number(voteOpts[1].match(/(\d+)號/)![1]) })
-      : JSON.stringify({ speech: '我係好人。頭先1號講嘢有啲閃縮，我會留意佢！', suspect: 1 });
+      : '「我係好人。頭先1號講嘢有啲閃縮，我會留意佢！」';
     res.setHeader('content-type', 'application/json');
     res.end(JSON.stringify({ content: [{ type: 'text', text }], usage: { input_tokens: 900, output_tokens: 40 } }));
   });
@@ -70,6 +70,7 @@ async function play(failing = false, level = 'normal') {
 }
 
 const g = await play();
+if (process.env.DUMP) (await import('node:fs')).writeFileSync(process.env.DUMP, prompts.filter(p => !p.includes('可以投')).slice(-1)[0]);
 const aiSays = g.speechLog.filter((m: any) => m.pid !== 's1');
 assert.ok(aiSays.length >= 3, `AI players spoke (${aiSays.length} lines)`);
 assert.ok(aiSays.some((m: any) => m.text.includes('1號講嘢有啲閃縮')), 'speech text comes from Claude');

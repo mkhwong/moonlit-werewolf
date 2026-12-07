@@ -71,6 +71,15 @@ async function ask(game: any, system: string, user: string, maxTokens: number, t
   } finally { clearTimeout(t); }
 }
 
+/** The spoken words from a plain-text reply (also accepts an accidental {"speech": …}). */
+function cleanSpeech(reply: string | null): string {
+  if (!reply) return '';
+  const j = /^\s*[{`]/.test(reply) ? json(reply) : null;
+  let t = typeof j?.speech === 'string' ? j.speech : reply;
+  t = t.replace(/```[a-z]*|```/gi, '').replace(/^\s*(\d+\s*號|我嘅發言|發言)\s*[:：]\s*/, '').replace(/^[「『"“]+|[」』"”]+$/g, '');
+  return t.replace(/\s+/g, ' ').trim();
+}
+
 /** First {...} in a reply, parsed; null if there isn't one. */
 function json(text: string | null): any {
   if (!text) return null;
@@ -136,12 +145,13 @@ export async function aiSpeech(game: any, pid: string, kind: string): Promise<st
     : kind === 'sheriff' ? '而家係警長競選發言，講你點解要做警長（或者點解支持某人）。' : '而家輪到你發言。';
   const react = '一定要回應今日喺你之前發言嘅人：點名至少兩位（唔夠兩位就有幾多回應幾多），用你自己嘅說話複述佢講咗咩重點，再講你同唔同意同點解；佢講嘢有冇矛盾、有冇幫邊個、同佢之前講過或者投過嘅票有冇出入。如果你係第一個發言，就講尋晚死咗邊個、你點睇，同埋你等陣會留意邊個。唔好講空泛嘅嘢。';
   const reply = await ask(game, SYSTEM,
-    `${text}\n\n${task}${kind === 'lastWords' ? '' : react}\n用 JSON 回覆，唔好有其他文字：{"speech": "你嘅發言（${L.speech}）", "suspect": 你最懷疑嘅座號或者 null}`,
+    `${text}\n\n${task}${kind === 'lastWords' ? '' : react}\n長度：${L.speech}。\n直接輸出你講出口嘅說話，唔好加引號、標題、座號前綴、解釋或者任何其他文字。`,
     L.tokens, L.timeout);
-  const j = json(reply);
-  const s = typeof j?.speech === 'string' ? j.speech.replace(/\s+/g, ' ').trim() : '';
-  if (!s) return null;
-  if (/\b(AI|ChatGPT|Claude)\b|語言模型|人工智能/i.test(s)) return null;
+  const seat = game.get(pid)?.seat;
+  const s = cleanSpeech(reply);
+  if (!s) { console.error(`[ai] ${seat}號 speech unusable: ${String(reply).slice(0, 120)}`); return null; }
+  if (/(^|[^A-Za-z])(AI|ChatGPT|Claude)([^A-Za-z]|$)|語言模型|人工智能/i.test(s)) { console.error(`[ai] ${seat}號 speech mentioned AI, dropped`); return null; }
+  console.log(`[ai] ${seat}號 (${game.settings?.botLevel || 'normal'}) 發言: ${s.slice(0, 160)}`);
   // Split into sentence-sized lines (each line ≤ 200 chars for 'say').
   const parts = s.split(/(?<=[。！？!?])/).map(x => x.trim()).filter(Boolean);
   const out: string[] = [];
@@ -166,8 +176,10 @@ export async function aiVote(game: any, pid: string, pr: any): Promise<string | 
     `${text}\n\n而家要投票${pr.title ? `（${pr.title}）` : ''}。可以投：${options}${pr.canAbstain === false ? '' : '，或者棄票（null）'}。\n用 JSON 回覆，唔好有其他文字：${hard ? '{"reason": "一句講點解", "vote": 座號數字或者 null}' : '{"vote": 座號數字或者 null}'}`,
     hard ? 160 : 60, hard ? 12000 : 9000);
   const j = json(reply);
-  if (!j || !('vote' in j)) return undefined;
-  if (j.vote === null) return null;
-  const id = targets.find(t => seatOf(t) === Number(j.vote));
+  const me = game.get(pid)?.seat;
+  if (!j || !('vote' in j)) { if (reply) console.error(`[ai] ${me}號 vote unusable: ${reply.slice(0, 80)}`); return undefined; }
+  if (j.vote === null || j.vote === 'null') { console.log(`[ai] ${me}號 棄票${j.reason ? `：${j.reason}` : ''}`); return null; }
+  const id = targets.find(t => seatOf(t) === Number(String(j.vote).match(/\d+/)?.[0]));
+  console.log(`[ai] ${me}號 投 ${id === undefined ? `無效(${j.vote})` : `${seatOf(id)}號`}${j.reason ? `：${j.reason}` : ''}`);
   return id === undefined ? undefined : id;
 }

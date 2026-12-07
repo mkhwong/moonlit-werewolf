@@ -346,6 +346,7 @@ class Room { [key: string]: any;
     });
     // AI 玩家 (owner only, 測試模式): every computer player at the table speaks and votes with Claude.
     if (this.config.ai && this.config.testMode && aiAvailable() && this.ownerHere()) this.game.aiPlayers = new Set(this.players.filter(p => p.bot).map(p => p.id));
+    if (this.config.ai) console.log(`[ai] room ${this.code} game start: ${this.game.aiPlayers ? `${this.game.aiPlayers.size} AI players, level ${this.config.settings.botLevel || 'normal'}` : `AI off (key ${aiAvailable() ? 'ok' : 'missing'}, test ${!!this.config.testMode}, owner online ${this.ownerHere()})`}`);
     // With computer players at the table, deal so the real players split evenly between
     // good and wolf (couples of humans face each other; bots fill whatever wolf seats remain).
     balanceHumanTeams(this.game);
