@@ -604,9 +604,14 @@ function sanitizeConfig(room, patch) {
   const c = room.config;
   if (patch.mode === 'preset' || patch.mode === 'custom') { c.mode = patch.mode; c.autoCustom = false; }
   if (typeof patch.packId === 'string' && packById(patch.packId)) {
-    if (c.packId !== patch.packId && !patch.copyToCustom) room.note(`房主選擇了「${packById(patch.packId).name}」`, 'setup');
+    const changed = c.packId !== patch.packId;
+    if (changed && !patch.copyToCustom) room.note(`房主選擇了「${packById(patch.packId).name}」`, 'setup');
     c.packId = patch.packId;
-    if (packById(patch.packId).winMode && !patch.copyToCustom) c.settings.winMode = packById(patch.packId).winMode; // e.g. 諸神黃昏 is always 屠城
+    // Picking a board applies its own win rule: 屠邊 unless the board says otherwise (諸神黃昏 is always 屠城).
+    // Without this, 屠城 stayed on after switching away from 諸神黃昏 to e.g. a 9-player board.
+    if (packById(patch.packId).winMode) { if (!patch.copyToCustom) c.settings.winMode = packById(patch.packId).winMode; }
+    else if (changed || c.settings.winMode === 'all' && c.lastPackWinMode === 'all') c.settings.winMode = 'side';
+    c.lastPackWinMode = packById(patch.packId).winMode || 'side';
     if (patch.copyToCustom) c.custom = { ...packById(patch.packId).roles };
   }
   if (patch.custom && typeof patch.custom === 'object') {
