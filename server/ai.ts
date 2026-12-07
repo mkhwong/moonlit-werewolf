@@ -16,7 +16,7 @@ const PER_GAME = () => Number(process.env.AI_GAME_CALLS) || 250;
 export const aiAvailable = () => !!process.env.ANTHROPIC_API_KEY;
 
 let day = '', usedToday = 0;
-const usage = { calls: 0, inputTokens: 0, outputTokens: 0, failures: 0 };
+const usage = { calls: 0, inputTokens: 0, outputTokens: 0, failures: 0, lastError: '', lastErrorAt: 0 };
 export const aiUsage = () => ({ ...usage, today: usedToday, dailyLimit: DAILY(), model: MODEL(), available: aiAvailable() });
 
 function allowCall(game: any) {
@@ -32,15 +32,15 @@ function allowCall(game: any) {
 const LEVELS = {
   easy: {
     style: '你係新手玩家：推理粗淺、好易跟大隊或者憑感覺懷疑人，有時會記錯少少嘢；如果你係神職，唔太識揀時機報資訊；如果你係狼人，演技一般，偶然講多咗或者幫隊友幫得太明顯。',
-    speech: '1–2 句，合共唔超過 60 字', lines: 2, tokens: 200, pub: 15, said: 20, temp: 1, randomVote: 0.35, timeout: 12000,
+    speech: '1–2 句，合共唔超過 60 字', lines: 2, tokens: 200, pub: 15, said: 20, randomVote: 0.35, timeout: 12000,
   },
   normal: {
     style: '你係一般玩家：有基本推理，會根據其他人發言同投票表達懷疑。',
-    speech: '2–4 句，合共唔超過 150 字', lines: 4, tokens: 400, pub: 40, said: 60, temp: 0.9, randomVote: 0, timeout: 15000,
+    speech: '2–4 句，合共唔超過 150 字', lines: 4, tokens: 400, pub: 40, said: 60, randomVote: 0, timeout: 15000,
   },
   hard: {
     style: '你係高手玩家：逐個分析其他人發言前後有冇矛盾、票型（邊個投邊個）、邊個幫邊個講嘢、夜晚死人嘅規律。好人要有條理咁帶隊，神職要揀啱時機跳身分報資訊（預言家清楚報查殺／金水同警徽流）。狼人要同隊友配合，可以悍跳預言家、倒鉤投隊友、做好人身分，但絕對唔可以露底。講嘢有重點、有證據、有結論（今日應該出邊個）。',
-    speech: '3–5 句，合共唔超過 220 字', lines: 6, tokens: 700, pub: 80, said: 120, temp: 0.7, randomVote: 0, timeout: 20000,
+    speech: '3–5 句，合共唔超過 220 字', lines: 6, tokens: 700, pub: 80, said: 120, randomVote: 0, timeout: 20000,
   },
 };
 export const levelOfGame = (game: any) => LEVELS[game.settings?.botLevel as keyof typeof LEVELS] || LEVELS.normal;
@@ -54,7 +54,7 @@ async function ask(game: any, system: string, user: string, maxTokens: number, t
     const r = await fetch(API(), {
       method: 'POST', signal: ctl.signal,
       headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY!, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: modelFor(game), max_tokens: maxTokens, temperature: levelOfGame(game).temp, system, messages: [{ role: 'user', content: user }] }),
+      body: JSON.stringify({ model: modelFor(game), max_tokens: maxTokens, system, messages: [{ role: 'user', content: user }] }),
     });
     if (!r.ok) throw new Error(`HTTP ${r.status} ${(await r.text()).slice(0, 160)}`);
     const j: any = await r.json();
@@ -64,6 +64,8 @@ async function ask(game: any, system: string, user: string, maxTokens: number, t
     return (j.content || []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join('').trim() || null;
   } catch (e: any) {
     usage.failures++;
+    usage.lastError = String(e?.name === 'AbortError' ? '逾時' : e?.message || e).replace(/^HTTP (\d+) .*?"message":"([^"]+)".*$/, 'HTTP $1 $2').slice(0, 140);
+    usage.lastErrorAt = Date.now();
     console.error('[ai] call failed:', String(e?.message || e).slice(0, 200));
     return null;
   } finally { clearTimeout(t); }
@@ -103,18 +105,25 @@ function context(game: any, pid: string) {
   if (priv.length) lines.push('只有你知道嘅資訊：', ...priv);
   const pub = (v.publicLog || []).slice(-L.pub).map((e: any) => `- ${e.text}`);
   if (pub.length) lines.push('法官公佈（公開）：', ...pub);
-  const said: string[] = [];
-  for (const s of (v.speechLog || []).slice(-L.said)) said.push(`- 第${s.day}日 ${s.seat}號（文字）：${s.text}`);
-  for (const h of (game.heardLog || []).filter((h: any) => h.day >= v.day - 1).slice(-L.said)) said.push(`- 第${h.day}日 ${h.seat}號（語音）：${h.text}`);
-  if (said.length) lines.push('其他玩家發言（語音係自動轉文字，可能有錯字）：', ...said);
+  // Everything said, oldest first, so the order of today's speakers is clear; the player's own lines are marked.
+  const said = [
+    ...(v.speechLog || []).map((s: any) => ({ day: s.day, seat: s.seat, at: s.at || 0, text: s.text, voice: false })),
+    ...(game.heardLog || []).filter((h: any) => h.day >= v.day - 1).map((h: any) => ({ day: h.day, seat: h.seat, at: h.at || 0, text: h.text, voice: true })),
+  ].sort((a, b) => a.day - b.day || a.at - b.at).slice(-L.said);
+  const earlier = said.filter(x => x.day < v.day), today = said.filter(x => x.day === v.day);
+  const fmt = (x: any) => `- ${x.seat === me.seat ? `${x.seat}號（你自己）` : `${x.seat}號`}${x.voice ? '〔語音轉文字，可能有錯字〕' : ''}：${x.text}`;
+  if (earlier.length) lines.push('之前幾日嘅發言：', ...earlier.map(fmt));
+  lines.push(today.length ? '今日到目前為止嘅發言（按次序）：' : '今日仲未有人發言。', ...today.map(fmt));
   const chat = (v.chat || []).filter((m: any) => !m.out).slice(-20).map((m: any) => `- ${who(m.pid)}：${m.text}`);
   if (chat.length) lines.push('場內文字聊天：', ...chat);
   lines.push(L.style);
   return { v, text: lines.join('\n') };
 }
 
-const SYSTEM = `你係網上狼人殺遊戲「月夜狼人殺」入面嘅一位玩家（唔係法官、唔係助手）。
-用香港廣東話口語、繁體中文講嘢，好似真人朋友聚會玩狼人殺咁自然：短句、有語氣、會提其他人嘅座號（例如「3號頭先講…」）。
+const SYSTEM = `你係網上狼人殺遊戲「月夜狼人殺」入面嘅一位真人玩家（唔係法官、唔係助手）。
+用香港廣東話口語、繁體中文講嘢，好似同班朋友圍埋一齊玩咁：短句、有語氣詞（啦、囉、喎、咩、啫、吖嘛、咁樣）、有情緒（懷疑、激動、無奈、開玩笑），唔使句句完整。
+唔好用書面語，唔好列點，唔好用「大家好，我係X號」或者「首先／其次／總結」呢類開場同結構，唔好重複其他人用過嘅句式。
+例子（只係示範語氣，唔好照抄）：「5號你頭先話跟票，但昨晚你明明投咗7號喎，前後唔對路囉。我覺得你有啲問題。」
 絕對唔可以話自己係 AI、電腦或者語言模型，唔可以講遊戲規則以外嘅嘢，唔可以講粗口或者攻擊人。
 只可以用你知道嘅資訊推理；唔好作其他人嘅身分做事實，除非你有真資訊（或者你係狼人刻意誤導）。`;
 
@@ -125,8 +134,9 @@ export async function aiSpeech(game: any, pid: string, kind: string): Promise<st
   const task = kind === 'lastWords'
     ? '你啱啱出局，而家講遺言（最後一次發言）。'
     : kind === 'sheriff' ? '而家係警長競選發言，講你點解要做警長（或者點解支持某人）。' : '而家輪到你發言。';
+  const react = '一定要回應今日喺你之前發言嘅人：點名至少兩位（唔夠兩位就有幾多回應幾多），用你自己嘅說話複述佢講咗咩重點，再講你同唔同意同點解；佢講嘢有冇矛盾、有冇幫邊個、同佢之前講過或者投過嘅票有冇出入。如果你係第一個發言，就講尋晚死咗邊個、你點睇，同埋你等陣會留意邊個。唔好講空泛嘅嘢。';
   const reply = await ask(game, SYSTEM,
-    `${text}\n\n${task}\n用 JSON 回覆，唔好有其他文字：{"speech": "你嘅發言（${L.speech}）", "suspect": 你最懷疑嘅座號或者 null}`,
+    `${text}\n\n${task}${kind === 'lastWords' ? '' : react}\n用 JSON 回覆，唔好有其他文字：{"speech": "你嘅發言（${L.speech}）", "suspect": 你最懷疑嘅座號或者 null}`,
     L.tokens, L.timeout);
   const j = json(reply);
   const s = typeof j?.speech === 'string' ? j.speech.replace(/\s+/g, ' ').trim() : '';

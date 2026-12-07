@@ -68,7 +68,7 @@ export default function UsageMeter() {
       {u.ai ? (
         <p className="um-hint">
           AI 玩家：{u.ai.available
-            ? `今日 ${u.ai.today} / ${u.ai.dailyLimit} 次・自上次重啟約 US$${((u.ai.inputTokens * 0.1 + u.ai.outputTokens * 0.5) / 1e6).toFixed(3)}${u.ai.failures ? `・失敗 ${u.ai.failures} 次` : ''}`
+            ? `今日 ${u.ai.today} / ${u.ai.dailyLimit} 次・自上次重啟約 US$${((u.ai.inputTokens * 0.1 + u.ai.outputTokens * 0.5) / 1e6).toFixed(3)}${u.ai.failures ? `・失敗 ${u.ai.failures} 次${u.ai.lastError ? `（最近：${u.ai.lastError}）` : ''}` : ''}`
             : '未設定 ANTHROPIC_API_KEY（AI 玩家用唔到）'}
         </p>
       ) : null}

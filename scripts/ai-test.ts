@@ -14,6 +14,7 @@ const server = http.createServer((req, res) => {
     prompts.push(user);
     assert.equal(req.headers['x-api-key'], 'test-key');
     assert.equal(req.headers['anthropic-version'], '2023-06-01');
+    assert.ok(!('temperature' in j) && !('top_p' in j), 'no sampling parameters (current models reject them)');
     if (mode === 'fail') { res.statusCode = 500; return res.end('{"error":"boom"}'); }
     const voteOpts = user.match(/可以投：([^\n，]+)/);
     const text = voteOpts
@@ -86,6 +87,8 @@ assert.ok(!seerPrompt || !/身分：(狼人|女巫|獵人)/.test(seerPrompt.repl
 assert.ok(prompts.some(p => p.includes('可以投')), 'AI votes asked for');
 const u1 = aiUsage();
 assert.ok(u1.calls > 0 && u1.inputTokens > 0, 'usage counted');
+assert.ok(prompts.some(p => p.includes('今日到目前為止嘅發言') && p.includes('（你自己）')), 'today\'s speeches in order, own lines marked');
+assert.ok(prompts.some(p => p.includes('一定要回應今日喺你之前發言嘅人')), 'AI must answer earlier speakers');
 console.log(`ai ok: ${aiSays.length} AI lines, ${prompts.length} Claude calls, human speech heard and passed on, no hidden roles in prompts`);
 
 // API down → ordinary bots take over; the game keeps going.

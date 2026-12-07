@@ -182,7 +182,15 @@ function pickVoice() {
   if (!vs.length) return;
   voicesReady = true;
   voice = vs.find(v => /zh[-_]HK/i.test(v.lang)) || vs.find(v => CANTO.test(v.lang) || CANTO.test(v.name)) || null;
+  // AI 玩家: every Cantonese voice on the device, the natural-sounding ones first (Edge "Online (Natural)",
+  // Google 粵語), so different seats can get different real voices instead of one voice at odd pitches.
+  const canto = vs.filter(v => /zh[-_]HK|yue/i.test(v.lang) || CANTO.test(v.name));
+  const rank = (v: SpeechSynthesisVoice) => (/natural|online|neural/i.test(v.name) ? 0 : /google/i.test(v.name) ? 1 : 2);
+  aiVoices = canto.sort((a, b) => rank(a) - rank(b));
+  const best = aiVoices.length ? rank(aiVoices[0]) : 2;
+  if (best < 2) aiVoices = aiVoices.filter(v => rank(v) === best);
 }
+let aiVoices: SpeechSynthesisVoice[] = [];
 if (typeof speechSynthesis !== 'undefined') {
   pickVoice();
   speechSynthesis.addEventListener?.('voiceschanged', pickVoice);
@@ -218,9 +226,11 @@ export function speakAi(text: string, seat = 0) {
   try {
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'zh-HK';
-    if (voice) u.voice = voice;
-    u.rate = 1.05;
-    u.pitch = 0.8 + (seat % 5) * 0.1;   // a slightly different voice for each seat
+    const v = aiVoices.length ? aiVoices[seat % aiVoices.length] : voice;
+    if (v) u.voice = v;
+    u.rate = 1.08;
+    // Small pitch shifts only, so each seat sounds a little different without going robotic.
+    u.pitch = 0.94 + ((seat * 7) % 5) * 0.03;
     u.volume = chan.vol.player;
     speechSynthesis.speak(u);
   } catch { /* ignore */ }
