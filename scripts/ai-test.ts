@@ -32,7 +32,7 @@ const { DEFAULT_SETTINGS } = await import('../shared/roles');
 const { botThink } = await import('../server/bots');
 const { aiUsage } = await import('../server/ai');
 
-async function play(failing = false) {
+async function play(failing = false, level = 'normal') {
   mode = failing ? 'fail' : 'ok';
   prompts.length = 0;
   const roles = ['villager', 'werewolf', 'werewolf', 'seer', 'witch', 'villager', 'villager', 'werewolf', 'hunter', 'villager'];
@@ -58,7 +58,7 @@ async function play(failing = false) {
     if (game.finished) game.terminate();
   };
   const notify = () => { if (sched) return; sched = true; setImmediate(() => { sched = false; tick(); }); };
-  game = new Game({ roster, roleCounts: counts, settings: { ...structuredClone(DEFAULT_SETTINGS), sheriff: false }, notify });
+  game = new Game({ roster, roleCounts: counts, settings: { ...structuredClone(DEFAULT_SETTINGS), sheriff: false, botLevel: level }, notify });
   game.players.forEach((p: any, i: number) => { p.role = roles[i]; });
   game.aiPlayers = new Set(game.players.filter((p: any) => p.bot).map((p: any) => p.id));
   const guard = setTimeout(() => game.terminate(), 60_000);
@@ -93,5 +93,16 @@ const g2 = await play(true);
 assert.ok(g2.speechLog.filter((m: any) => m.pid !== 's1').length >= 1, 'bots still speak when Claude fails');
 assert.ok(g2.publicLog.some((e: any) => /放逐|平安|棄票|投票/.test(e.text)), 'the day still reached the vote');
 console.log('ai fallback ok: API errors fall back to the ordinary computer players');
+// Difficulty: 簡單 / 專家 change the instructions, the speech length and how votes are made.
+await play(false, 'easy');
+const easy = [...prompts];
+assert.ok(easy.some(p => p.includes('新手玩家') && p.includes('合共唔超過 60 字')), 'easy prompt');
+const easyVotes = easy.filter(p => p.includes('可以投')).length;
+await play(false, 'hard');
+const hard = [...prompts];
+assert.ok(hard.some(p => p.includes('高手玩家') && p.includes('合共唔超過 220 字')), 'expert prompt');
+assert.ok(hard.some(p => p.includes('可以投') && p.includes('"reason"')), 'expert votes give a reason');
+assert.ok(!hard.some(p => p.includes('新手玩家')), 'no easy wording in expert games');
+console.log(`ai levels ok: 簡單 ${easyVotes} Claude votes (some by gut feeling), 專家 votes with reasons`);
 server.close();
 process.exit(0);

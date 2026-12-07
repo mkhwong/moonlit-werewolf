@@ -102,6 +102,7 @@ The owner (an `OWNER_EMAILS` Google login) can switch 測試模式 → AI 玩家
 
 - Speaking: AI lines appear in the speech log like typed speech and are read aloud with the browser's Cantonese voice (玩家語音 volume).
 - Listening: while a human is giving their speech in an AI game, the browser turns it into text with the Web Speech API (`yue-Hant-HK`, best in Chrome / Safari) and sends only the text (action `heard`). Nothing is recorded; the text is dropped when the game ends. The judge feed shows 「● AI 聆聽緊你發言」 while this is on.
+- AI 難度 (shown instead of 電腦玩家水平 while AI is on, same `botLevel` setting): 簡單 = short, shallow speeches, follows the crowd, about a third of votes by gut feeling (no API call); 普通 = the default; 專家 = reads vote patterns and contradictions, claims at the right time, wolves counter-claim and bus teammates, gives a reason with each vote (longer prompts, a bit more credit). Night actions use the matching computer-player level. Optional `AI_MODEL_EXPERT` picks a stronger model for 專家 only.
 - If Claude is unreachable, slow or over its limit, that player falls back to the normal computer player for that turn.
 
 Render → Environment:

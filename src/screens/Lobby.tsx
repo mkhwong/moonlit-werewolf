@@ -13,6 +13,12 @@ import {
   PACKS, ROLES, ROLE_ORDER, TEAM_NAME, TIMER_FIELDS, MIN_PLAYERS, MAX_PLAYERS, packById, countRoles, seatCount,
 } from '../../shared/roles';
 
+const AI_LEVEL_TIP: Record<string, string> = {
+  easy: '新手：講嘢短、推理粗淺、會跟大隊，有時亂投；狼人演技一般',
+  normal: '一般玩家：有基本推理，會根據發言同投票懷疑人',
+  hard: '高手：分析票型同矛盾、神職識揀時機報資訊、狼人會悍跳同倒鉤（每局用多少少額度）',
+};
+
 // 等候室: laid out like the game room — seats down both sides, the 法官 board in the middle, the talk bar
 // at the bottom. The host gets two extra buttons: 人數角色 and 時間.
 
@@ -196,14 +202,18 @@ function SetupSheet({ room, you, counts, onClose, notify }: any) {
             <Seg label="觀眾" value={cfg.spectators !== false} onChange={v => setCfg({ spectators: v })} options={[[true, '允許'], [false, '不允許']]} /></div>
           <div className="rule"><span>測試模式<small>加入電腦玩家試玩，並可指定自己的身分</small></span>
             <Seg label="測試模式" value={!!cfg.testMode} onChange={v => setCfg({ testMode: v })} options={[[false, '關'], [true, '開']]} /></div>
-          {cfg.testMode ? (
+          {cfg.testMode && !cfg.ai ? (
             <div className="rule"><span>電腦玩家水平<small>高手會推理、跳身分、報查殺金水，甚至悍跳與自爆</small></span>
               <Seg label="電腦玩家水平" value={S.botLevel || 'normal'} onChange={v => setS({ botLevel: v })} options={[['easy', '新手'], ['normal', '普通'], ['hard', '高手']]} /></div>
           ) : null}
           {cfg.testMode && (owner || cfg.ai) ? (
-            <div className="rule"><span>AI 玩家<small>{cfg.ai ? '電腦玩家由 Claude 用廣東話發言、聽大家講嘢同投票（夜晚行動照舊）' : !room.aiReady ? '伺服器未設定 ANTHROPIC_API_KEY' : '電腦玩家會用 Claude 發言、聽大家講嘢同投票；只有你可以開'}</small></span>
+            <div className="rule"><span>AI 玩家<small>{cfg.ai ? '電腦玩家由 Claude 用廣東話發言、聽大家講嘢同投票；夜晚行動跟 AI 難度' : !room.aiReady ? '伺服器未設定 ANTHROPIC_API_KEY' : '電腦玩家會用 Claude 發言、聽大家講嘢同投票；只有你可以開'}</small></span>
               {owner ? <Seg label="AI 玩家" value={!!cfg.ai} onChange={async v => { const r = await call('setAi', { on: v }); if (!r?.ok && r?.error) notify?.(r.error); }} options={[[false, '關'], [true, '開']]} />
                 : <span className="ai-on">開</span>}</div>
+          ) : null}
+          {cfg.testMode && cfg.ai ? (
+            <div className="rule"><span>AI 難度<small>{AI_LEVEL_TIP[S.botLevel || 'normal']}</small></span>
+              <Seg label="AI 難度" value={S.botLevel || 'normal'} onChange={v => setS({ botLevel: v })} options={[['easy', '簡單'], ['normal', '普通'], ['hard', '專家']]} /></div>
           ) : null}
           {cfg.testMode ? (
             <div className="row testmode-row">
