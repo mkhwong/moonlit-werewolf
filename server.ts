@@ -286,6 +286,16 @@ class Room { [key: string]: any;
   removePlayer(id) {
     this.players = this.players.filter(p => p.id !== id);
     if (this.hostId === id) this.pickNewHost();
+    this.dropAiWithoutOwner();
+  }
+
+  // AI 玩家 runs on the owner's Claude credit, so it only stays on while an owner account is in the room.
+  ownerHere() { return this.humans().some(p => p.online && isOwnerEmail(accounts.get(p.accountId)?.email)); }
+  dropAiWithoutOwner() {
+    if (!this.config.ai || this.ownerHere()) return;
+    this.config.ai = false;
+    for (const b of this.players) if (b.bot) b.name = renameBot(b.name, false);
+    this.note('遊戲擁有者已離開，AI 玩家已關閉');
   }
 
   pickNewHost() {
@@ -335,7 +345,7 @@ class Room { [key: string]: any;
       notify: () => this.broadcast(),
     });
     // AI 玩家 (owner only, 測試模式): every computer player at the table speaks and votes with Claude.
-    if (this.config.ai && this.config.testMode && aiAvailable()) this.game.aiPlayers = new Set(this.players.filter(p => p.bot).map(p => p.id));
+    if (this.config.ai && this.config.testMode && aiAvailable() && this.ownerHere()) this.game.aiPlayers = new Set(this.players.filter(p => p.bot).map(p => p.id));
     // With computer players at the table, deal so the real players split evenly between
     // good and wolf (couples of humans face each other; bots fill whatever wolf seats remain).
     balanceHumanTeams(this.game);
